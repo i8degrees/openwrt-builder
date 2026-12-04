@@ -1,0 +1,14 @@
+
+build/
+
+# backups
+*.bak
+*.bck
+tmp/
+
+# bind mounts
+mounts/
+!mounts/cache/.placeholder
+!mounts/config/.placeholder
+!mounts/source/.placeholder
+
