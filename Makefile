@@ -1,6 +1,7 @@
 
 VERSION ?= $(shell cat .version)
 TAG ?= $(shell cat .name)
+REDIST_DIR ?= $(shell pwd)/dist/
 
 all: help
 
@@ -11,7 +12,7 @@ help:
 	@echo -e "at https://openwrt.org/docs/guide-developer/toolchain/nspawn"
 	@echo
 	@echo -e "One of the following commands:"
-	@echo -e "  on, down, off, list, status, shell, backup, restore"
+	@echo -e "  on, down, off, list, status, shell, backup, restore, download"
 	@echo
 	@echo -e "NOTE: All targets here require sudo privileges!"
 	@echo
@@ -45,4 +46,9 @@ restore: backup
 	machinectl clone $(TAG)-backup $(TAG)
 bootstrap:
 	sudo bash bootstrap.sh
+
+# Asus RT-AC68U
+# NETGEAR R7000
+download:
+	sudo machinectl copy-from openwrt-builder /home/builder/openwrt.git/bin/ $(REDIST_DIR)
 
