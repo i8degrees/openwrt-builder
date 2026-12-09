@@ -1,7 +1,7 @@
 
 VERSION ?= $(shell cat .version)
 TAG ?= $(shell cat .name)
-REDIST_DIR ?= $(shell pwd)/dist/
+REDIST_DIR ?= $(shell pwd)/dist
 
 all: help
 
@@ -46,9 +46,11 @@ restore: backup
 	machinectl clone $(TAG)-backup $(TAG)
 bootstrap:
 	sudo bash bootstrap.sh
-
 # Asus RT-AC68U
 # NETGEAR R7000
 download:
-	sudo machinectl copy-from openwrt-builder /home/builder/openwrt.git/bin/ $(REDIST_DIR)
+	sudo machinectl copy-from openwrt-builder /home/builder/openwrt.git/bin/ $(REDIST_DIR)/
+	make download_config
+download_config:
+	sudo machinectl copy-from openwrt-builder /home/builder/openwrt.git/.config $(REDIST_DIR)/config.buildinfo
 
