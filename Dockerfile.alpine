@@ -3,6 +3,7 @@ FROM docker.io/alpine:latest
 #FROM openwrt/sdk:x86_64-main
 
 ARG FW_VERSION=main
+ARG SW_VERSION=1.0.0
 ARG CCACHE_DIR="/builder/.cache/ccache"
 # ARG TAG=
 ARG HOME="/builder"
@@ -18,7 +19,7 @@ ARG CCACHE_CAPACITY="5G"
 ENV \
   OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
   FW_VERSION=${FW_VERSION} \
-  OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL}
+  SW_VERSION=${SW_VERSION}
 
 RUN apk add --no-cache \
     argp-standalone \

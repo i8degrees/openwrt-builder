@@ -4,6 +4,7 @@ FROM docker.io/debian:stable
 #FROM openwrt/sdk:x86_64-main
 
 ARG FW_VERSION=main
+ARG SW_VERSION=1.0.0
 ARG CCACHE_DIR="/builder/.cache/ccache"
 # ARG TAG=
 ARG HOME="/builder"
@@ -24,7 +25,7 @@ ENV \
   CCACHE_DIR=$CCACHE_DIR \
   PATCHES_DIR=$PATCHES_DIR \
   FW_VERSION=${FW_VERSION} \
-  PATCHES_DIR=$PATCHES_DIR
+  SW_VERSION=${SW_VERSION}
 
 WORKDIR /workdir
 

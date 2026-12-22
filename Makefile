@@ -5,7 +5,7 @@ TAG ?= $(shell cat .name)
 DOCKER_USERID ?= i8degrees
 REPOSITORY ?= $(shell cat .tag)
 FW_VERSION ?= $(shell cat .fw_version)
-NEWVERSION ?= 1.0.0
+SW_VERSION ?= $(shell cat .sw_version)
 REDIST_DIR ?= $(shell pwd)/dist
 CPU_CORES="$(($(nproc)-1))"
 OPENWRT_CONFIG_INFO_URL ?= "https://openwrt.479831.xyz/snapshots/targets/bcm53xx/generic/config.buildinfo"
@@ -96,6 +96,7 @@ build_debian:
 		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
 		--build-arg FW_VERSION=${FW_VERSION} \
+		--build-arg SW_VERSION=${SW_VERSION} \
 	.
 build_alpine:
 	@echo "INFO: Building $(REPOSITORY):alpine-$(FW_VERSION) Docker container..."
@@ -108,6 +109,7 @@ build_alpine:
 		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
 		--build-arg FW_VERSION=${FW_VERSION} \
+		--build-arg SW_VERSION=${SW_VERSION} \
 	.
 test_alpine:
 	docker run --name $(REPOSITORY):alpine-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
@@ -134,7 +136,7 @@ build_with_local_ccache:
 		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
 		--build-arg FW_VERSION=${FW_VERSION} \
-  	--tag $(REPOSITORY):alpine-$(NEWVERSION) \
+		--build-arg SW_VERSION=${SW_VERSION} \
   	--tag $(REPOSITORY):alpine-$(FW_VERSION) \
 	.
 
@@ -144,11 +146,11 @@ build_with_local_ccache:
 buildx:
 	#docker run --privileged --rm tonistiigi/binfmt --install linux/amd64
 	docker run --rm tonistiigi/binfmt --install linux/amd64
-	docker buildx create --name $(REPOSITORY)-builder:$(NEWVERSION) --driver docker-container --bootstrap
-	docker buildx use $(DOCKER_USERID)/$(REPOSITORY)-builder:$(NEWVERSION)
+	docker buildx create --name $(REPOSITORY)-builder:$(SW_VERSION) --driver docker-container --bootstrap
+	docker buildx use $(DOCKER_USERID)/$(REPOSITORY)-builder:$(SW_VERSION)
 	docker buildx build \
 		--platform linux/amd64 \
 		--push \
-		-t $(REPOSITORY):$(NEWVERSION)-amd64 \
+		-t $(REPOSITORY):$(SW_VERSION)-amd64 \
 		-f Dockerfile .
 .PHONY: buildx
