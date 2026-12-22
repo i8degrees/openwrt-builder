@@ -1,7 +1,9 @@
 ---
-created:
-modified:
+created: 2026-12-22T18:37:20+05:00
+modified: 2026-12-22T00:41:19+05:00
 tags:
+    - license
+    - BSD
 ---
 
 # BSD 3-Clause License
