@@ -1,11 +1,15 @@
 
+bin/
+!bin/.placeholder
 build/
 dist/
+!dist/.placeholder
 
 # backups
 *.bak
 *.bck
 tmp/
+!tmp/.placeholder
 
 # bind mounts
 mounts/
