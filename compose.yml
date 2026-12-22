@@ -1,0 +1,24 @@
+---
+
+volumes:
+
+services:
+  buildbox:
+    build:
+      context: Dockerfile
+    image: fa-offload-b43-next:1.0.0
+    tty: true
+    network_mode: host
+    volumes:
+      - "/etc/localtime:/etc/localtime:ro"
+      - "/etc/ssl/certs:/etc/ssl/certs:ro"
+      - "public-key.pem:/builder/keys/public-key.pem:ro"
+      - "~/.ssh/id_ed25519-openwrt:/home/builder/.ssh/id_ed25519-openwrt:ro"
+      - "~/.ssh/id_ed25519-openwrt.pub:/home/builder/.ssh/id_ed25519-openwrt.pub:ro"
+      - "/mnt/fs1/ccache:/home/builder/.cache/ccache:rw"
+      - "./patches:/patches:rw"
+      - "./dist/packages:/home/builder/bin/packages:rw"
+      - "./dist/targets:/home/builder/bin/targets:rw"
+    env_file:
+      - ".env"
+

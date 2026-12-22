@@ -1,0 +1,10 @@
+[submodule "Broadcom"]
+	path = vendor/Broadcom
+	url = https://github.com/egc112/Broadcom.git
+  branch = Firmware-5-december
+  ignore = all
+[submodule "openwrt"]
+	path = vendor/openwrt
+  url = https://github.com/openwrt/openwrt.git
+  branch = b37e338a57a3c
+  ignore = all

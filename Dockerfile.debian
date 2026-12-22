@@ -1,0 +1,160 @@
+
+#FROM docker.io/alpine:latest
+FROM docker.io/debian:stable
+#FROM openwrt/sdk:x86_64-main
+
+ARG CCACHE_DIR="/builder/.cache/ccache"
+# ARG TAG=
+ARG HOME="/builder"
+ARG OPENWRT_CONFIG_INFO_URL="https://downloads.openwrt.org/releases/25.12.6/targets/bcm53xx/generic/config.buildinfo"
+ARG SDK_DIR="${HOME}/openwrt.git"
+#ARG STAGING_DIR="${SDK_DIR}/staging_dir/host/bin"
+ARG SCRIPTS_DIR="/scripts"
+ARG PATCHES_DIR="/patches"
+#ARG KEYS_DIR="${HOME}/keys"
+ARG MAKEFLAGS="-j$(nproc)"
+ARG CCACHE_CAPACITY="5G"
+
+ENV \
+  GCC_COLORS="error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01" \
+  OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
+  MAKEFLAGS=$MAKEFLAGS \
+  SDK_DIR=$SDK_DIR \
+  CCACHE_DIR=$CCACHE_DIR \
+  PATCHES_DIR=$PATCHES_DIR
+
+WORKDIR /workdir
+
+RUN apt-get update && apt-get install --no-install-recommends --no-install-suggests --yes \
+  bash \
+  bison \
+  build-essential \
+  ca-certificates \
+  ccache  \
+  clang \
+  curl \
+  file \
+  flex \
+  g++-multilib \
+  g++\
+  gawk \
+  gettext \
+  git \
+  gpg \
+  htop  \
+  jq \
+  less \
+  libncurses-dev \
+  libssl-dev \
+  moreutils \
+  ncdu \
+  python3 \
+  python3-setuptools \
+  rsync \
+  swig \
+  unzip \
+  vim  \
+  wget  \
+  xsltproc \
+  zlib1g-dev \
+  zstd \
+  && \
+  apt-get remove nano \
+  && \
+  rm -f -r "/var/lib/apt/" && \
+  rm -f -r "/var/cache/apt/" && \
+  useradd --create-home --home-dir /builder --shell "/bin/bash" -U "buildbot"
+
+# setup locale
+#RUN \
+  #sed -i "s@^# \(en_US*\)@\1@g" /etc/locale.gen > /dev/null 2>&1 \
+  #&& \
+  #locale-gen > /dev/null 2>&1 \
+  #&& \
+  #echo "LANG=en_US.UTF-8\nLC_ALL=en_US.UTF-8" > "/etc/default/locale.conf"
+
+# Setup bashrc for buildbot user
+# echo "LC_ALL=en_US.UTF-8; export LC_ALL\n" >> "/etc/bash.bashrc" && \
+RUN \
+  echo "TZ=America/Chicago; export TZ\n" >> "/etc/bash.bashrc" && \
+  echo "LC_ALL=C.UTF-8; export LC_ALL\n" >> "/etc/bash.bashrc" && \
+  echo "EDITOR=vim; export EDITOR\n" >> "/etc/bash.bashrc" && \
+  echo "VISUAL=vim; export VISUAL\n" >> "/etc/bash.bashrc" && \
+  echo "PATH=$PATH:${HOME}/openwrt.git/staging_dir/host/bin\n" >> "/etc/bash.bashrc" && \
+  echo "CCACHE_DIR=${CCACHE_DIR}; export CCACHE_DIR\n" >> "/etc/bash.bashrc" && \
+  # Container rebuilds often update compiler timestamps (mtime), so
+  # it is best if ccache hashes the compiler binary instead of checking
+  # timestamps.
+  echo "CCACHE_COMPILERCHECK=content; export CCACHE_COMPILERCHECK\n" >> "/etc/bash.bashrc" && \
+  echo "alias make='make -j10 V=sc'" >> "/etc/profile"
+
+# TODO(JEFF): chmod +x
+
+COPY scripts/adbdump.sh "${SCRIPTS_DIR}/adbdump.sh"
+COPY scripts/auto-sign.sh "${SCRIPTS_DIR}/auto-sign.sh"
+COPY scripts/gen-package-key.sh "${SCRIPTS_DIR}/gen-package-key.sh"
+COPY scripts/sign-packages.sh "${SCRIPTS_DIR}/sign-packages.sh"
+COPY scripts/sync-packages-index.bash "${SCRIPTS_DIR}/sync-packages-index.bash"
+
+RUN mkdir -p "${PATCHES_DIR}"
+COPY patches/0005-b43-next-Fix-missing-ssb.ko-symbols.patch "${PATCHES_DIR}/b43-next-Fix-missing-ssb.ko-symbols.patch"
+COPY patches/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch "${PATCHES_DIR}/Add-b43-next-firmware-for-ASUS-RT-AC68U.patch"
+
+USER buildbot
+
+# TODO(JEFF): generate sign keys
+# !! Signing keys should be generated on the host and not inside the build box
+
+#cd <openwrt repo>; git worktree add ../openwrt-<branch name> -b <branch name>; cd ../openwrt-<branch name>
+
+RUN \
+ curl --output "/tmp/config.buildinfo" \
+   "${OPENWRT_CONFIG_INFO_URL}"
+
+# Setup ccache
+# Mounts a persistent BuildKit cache volume during compilation
+RUN \
+  mkdir -p "${HOME}/.cache/ccache" \
+  && \
+  ccache -M"${CCACHE_CAPACITY}" \
+  && \
+  ccache -s
+#RUN --mount=type=cache,target=${CCACHE_DIR} \
+  #ccache -M"${CCACHE_CAPACITY}" \
+  #&& \
+  #ccache -s
+
+WORKDIR "${HOME}"
+
+# TODO(JEFF): should be provided by the host worktree???
+RUN \
+  git clone https://github.com/egc112/Broadcom.git Broadcom.git \
+  && \
+  git clone https://github.com/openwrt/openwrt.git "${SDK_DIR}"
+
+WORKDIR /builder/Broadcom.git
+RUN \
+  git checkout Firmware-5-december
+
+WORKDIR "${SDK_DIR}"
+COPY files "${SDK_DIR}/files"
+
+RUN \
+  git checkout b37e338a57a3c \
+  && \
+  cp -av /tmp/config.buildinfo .config \
+  && \
+  $HOME/Broadcom.git/nvram-fix-kit/apply.sh . \
+  && \
+  $HOME/Broadcom.git/b43-next-build-kit/apply.sh . \
+  && \
+  $HOME/Broadcom.git/bcm53xx-performance-kit/apply.sh . \
+  && \
+  cat .config | grep -vE 'b43-next' \
+  && \
+  cat .config | grep -vE 'usb-storage' \
+  && \
+  ./scripts/feeds update -a && ./scripts/feeds install -a \
+  && \
+  make defconfig
+  #&& make -j10 V=sc FILES="${SDK_DIR}/files"

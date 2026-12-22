@@ -1,7 +1,15 @@
 
 VERSION ?= $(shell cat .version)
 TAG ?= $(shell cat .name)
+
+DOCKER_USERID ?= i8degrees
+REPOSITORY ?= $(shell cat .tag)
+NEWVERSION ?= 1.0.0
 REDIST_DIR ?= $(shell pwd)/dist
+CPU_CORES="$(($(nproc)-1))"
+OPENWRT_CONFIG_INFO_URL ?= "https://openwrt.479831.xyz/snapshots/targets/bcm53xx/generic/config.buildinfo"
+CCACHE_CAPACITY ?= "2G"
+CCACHE_SOURCE ?=
 
 all: help
 
@@ -73,5 +81,69 @@ copy_files:
 fix_perms:
 	sudo chown jeff:staff -R dist/
 
-	sudo machinectl copy-from openwrt-builder /home/builder/openwrt.git/.config $(REDIST_DIR)/config.buildinfo
+build:
+	make build_alpine
+	make build_debian
+build_debian:
+	@echo "INFO: Building $(REPOSITORY):debian-$(NEWVERSION) Docker container..."
+	docker build \
+		--tag $(DOCKER_USERID)/$(REPOSITORY):debian-$(NEWVERSION) \
+		--network=host \
+		--push \
+		--file Dockerfile.debian \
+		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
+		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
+		--build-arg CPU_CORES=${CPU_CORES} \
+	.
+build_alpine:
+	@echo "INFO: Building $(REPOSITORY):alpine-$(NEWVERSION) Docker container..."
+	docker build \
+		--tag $(DOCKER_USERID)/$(REPOSITORY):alpine-$(NEWVERSION) \
+		--network=host \
+		--push \
+		--file Dockerfile.alpine \
+		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
+		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
+		--build-arg CPU_CORES=${CPU_CORES} \
+	.
+test_alpine:
+	docker run --name $(REPOSITORY):alpine-$(NEWVERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
+		$(REPOSITORY):alpine-$(NEWVERSION) /bin/bash
+test_debian:
+	docker run --name $(REPOSITORY):debian-$(NEWVERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
+		$(REPOSITORY):debian-$(NEWVERSION) /bin/bash
+test_alpine-remote:
+	docker run --name $(REPOSITORY):alpine-$(NEWVERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
+		$(DOCKER_USERID)/$(REPOSITORY):alpine-$(NEWVERSION) /bin/bash
+test_debian-remote:
+	docker run --name $(REPOSITORY):debian-$(NEWVERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
+		$(DOCKER_USERID)/$(REPOSITORY):debian-$(NEWVERSION) /bin/bash
 
+# !! experimental / broken
+build_with_local_ccache:
+	docker build \
+  	--cache-from type=local,src=/mnt/fs1/ccache \
+  	--cache-to type=local,dest=${CCACHE_DIR},mode=max \
+		--network=host \
+		--push \
+		--file Dockerfile.alpine \
+		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
+		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
+		--build-arg CPU_CORES=${CPU_CORES} \
+  	--tag $(REPOSITORY):alpine-$(NEWVERSION) \
+	.
+
+# !! experimental (untested on this repo!)
+# WARNING! Will automatically push, since multi-platform images are not available locally.
+# Use `REPOSITORY` arg to specify which container repository to push the images to.
+buildx:
+	#docker run --privileged --rm tonistiigi/binfmt --install linux/amd64
+	docker run --rm tonistiigi/binfmt --install linux/amd64
+	docker buildx create --name $(REPOSITORY)-builder:$(NEWVERSION) --driver docker-container --bootstrap
+	docker buildx use $(DOCKER_USERID)/$(REPOSITORY)-builder:$(NEWVERSION)
+	docker buildx build \
+		--platform linux/amd64 \
+		--push \
+		-t $(REPOSITORY):$(NEWVERSION)-amd64 \
+		-f Dockerfile .
+.PHONY: buildx
