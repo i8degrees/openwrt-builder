@@ -1,0 +1,13 @@
+# openwrt.479831.xyz.list:jeff
+
+# openwrt.479831.xyz 
+# NETGEAR R7000
+# ASUS RT-AC68U
+# northstar FA offload and b43-next wifi patches
+#
+# openwrt branch release/6.18.66-fa-offload-b43-next
+https://openwrt.479831.xyz/snapshots/targets/bcm53xx/generic/packages/packages.adb
+https://openwrt.479831.xyz/snapshots/arm_cortex-a9/base/packages.adb
+https://openwrt.479831.xyz/snapshots/arm_cortex-a9/luci/packages.adb
+https://openwrt.479831.xyz/snapshots/arm_cortex-a9/packages/packages.adb
+
