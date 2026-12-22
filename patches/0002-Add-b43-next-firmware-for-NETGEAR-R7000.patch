@@ -1,0 +1,30 @@
+From d7c6df37adffc98b31d03a9010f2497978ec61f4 Mon Sep 17 00:00:00 2001
+From: Jeffrey Carpenter <jeff@479831.xyz>
+Date: Tue, 8 Dec 2026 21:35:22 -0600
+Subject: [PATCH 2/5] Add b43-next firmware for NETGEAR R7000
+
+I have two routers that use the BCM5301X CPU and share
+the same switch hardware and are compatible with
+Broadcom
+
+Include the b43-next firmware for both targets
+---
+ target/linux/bcm53xx/image/Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/target/linux/bcm53xx/image/Makefile b/target/linux/bcm53xx/image/Makefile
+index e571faa44f..f6c6709569 100644
+--- a/target/linux/bcm53xx/image/Makefile
++++ b/target/linux/bcm53xx/image/Makefile
+@@ -544,7 +544,7 @@ TARGET_DEVICES += netgear_r6400-v2-otp
+ 
+ define Device/netgear_r7000
+   DEVICE_MODEL := R7000
+-  DEVICE_PACKAGES := $(USB3_PACKAGES)
++  DEVICE_PACKAGES := $(IEEE8021X) kmod-b43-next $(USB3_PACKAGES)
+   $(Device/netgear)
+   NETGEAR_BOARD_ID := U12H270T00_NETGEAR
+ endef
+-- 
+2.47.3
+

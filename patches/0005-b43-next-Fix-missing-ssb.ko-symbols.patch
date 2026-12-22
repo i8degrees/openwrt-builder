@@ -1,0 +1,36 @@
+From 7e98fd77a9548bc0c14987ddf9b2963bd9eed3e3 Mon Sep 17 00:00:00 2001
+From: Jeffrey Carpenter <jeff@479831.xyz>
+Date: Wed, 9 Dec 2026 22:17:10 -0600
+Subject: [PATCH 5/5] b43-next: Fix missing ssb.ko symbols
+
+WIP
+
+1. Why b43-next.ko still asks for ssb.ko:
+
+Looking at your FILES line (FILES:=$(PKG_BUILD_DIR)/b43-next.ko), your
+OpenWrt package is building with B43_NEXT_KERNEL_BUS=y. According to
+the b43-next README, when B43_NEXT_KERNEL_BUS=y is used, b43-next
+compiles against the kernel's ssb and bcma headers. Because
+CONFIG_SSB is not enabled in the bcm53xx kernel, OpenWrt's module
+dependency scanner sees unresolved ssb symbols (or mismatched
+bus config) and halts complaining ssb.ko is missing.
+---
+ package/kernel/b43-next/Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/package/kernel/b43-next/Makefile b/package/kernel/b43-next/Makefile
+index 3d2bd025c8..ad79d74415 100644
+--- a/package/kernel/b43-next/Makefile
++++ b/package/kernel/b43-next/Makefile
+@@ -29,7 +29,7 @@ define KernelPackage/b43-next
+   DEPENDS:=@PCI_SUPPORT +kmod-mac80211 +kmod-lib-cordic +@DRIVER_11AC_SUPPORT \
+ 	+@KERNEL_PAGE_POOL +b43-firmware-784-ac @!TARGET_uml \
+ 	+!(TARGET_bcm47xx||TARGET_bcm53xx):kmod-bcma \
+-	+!(TARGET_bcm47xx||TARGET_bcm53xx):kmod-ssb
++	+!TARGET_bcm47xx:kmod-ssb
+   CONFLICTS:=kmod-b43
+   FILES:=$(PKG_BUILD_DIR)/b43-next.ko
+   AUTOLOAD:=$(call AutoProbe,b43-next)
+-- 
+2.47.3
+

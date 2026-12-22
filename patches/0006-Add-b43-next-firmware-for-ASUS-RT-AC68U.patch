@@ -1,0 +1,15 @@
+buildbot@856824908f88:~/openwrt.git$ cat asus-ac68u.patch
+diff --git a/target/linux/bcm53xx/image/Makefile b/target/linux/bcm53xx/image/Makefile
+index 8d0b531080..36f2ac51c1 100644
+--- a/target/linux/bcm53xx/image/Makefile
++++ b/target/linux/bcm53xx/image/Makefile
+@@ -207,7 +207,7 @@ define Device/asus_rt-ac68u
+   DEVICE_ALT0_VENDOR := ASUS
+   DEVICE_ALT0_MODEL := RT-AC66U
+   DEVICE_ALT0_VARIANT := B1
+-  DEVICE_PACKAGES := $(USB3_PACKAGES)
++  DEVICE_PACKAGES := $(IEEE8021X) kmod-b43-next $(USB3_PACKAGES)
+   ASUS_PRODUCTID := RT-AC68U
+ endef
+ TARGET_DEVICES += asus_rt-ac68u
+buildbot@856824908f88:~/openwrt.git$
