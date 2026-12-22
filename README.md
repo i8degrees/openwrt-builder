@@ -1,11 +1,15 @@
 ---
+created:
+modified:
+tags:
 ---
 
 # README
 
-## usage
+*WIP* Documentation for this project will come once I have verified that the Docker containers produce an identical
+output as did the `systemd-container` scripts.
 
-docker run --interactive --rm --tty --ulimit 'nofile=1024:262144' --volume "$(pwd):/workdir" --workdir '/workdir' openwrt/sdk:imx-cortexa9-main /bin/bash
+## usage
 
 ```shell
 make bootstrap
@@ -14,13 +18,21 @@ make shell
 download
 ```
 
-x86_64-main
-openwrt/sdk:imx-cortexa9-main
-[Docker Hub: openwrt/sdk](https://hub.docker.com/r/openwrt/sdk/tags?name=cortexa9)
-
-docker build --rm --tag fa-offload-b43-next --file Dockerfile .
-
 ## reference links
 
 [0]: https://openwrt.org/docs/guide-developer/toolchain/use-buildsystem
 [1]: https://openwrt.org/docs/guide-user/virtualization/obtain.firmware.docker
+[2]: https://hub.docker.com/r/openwrt/sdk/tags?name=cortexa9
+
+## scratchpad
+
+```
+x86_64-main
+openwrt/sdk:imx-cortexa9-main
+```
+
+```shell
+docker run --interactive --rm --tty --ulimit 'nofile=1024:262144' --volume "$(pwd):/workdir" --workdir '/workdir' openwrt/sdk:imx-cortexa9-main /bin/bash
+```
+
+[Docker Hub: openwrt/sdk][2]
