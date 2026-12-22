@@ -1,89 +1,123 @@
 
-FROM docker.io/alpine:latest
+FROM docker.io/alpine:3.25
 #FROM openwrt/sdk:x86_64-main
+
+ARG USER_UID=1000
+ARG USER_GID=1000
+ARG BUILD_USER=buildbot
+ARG OPENWRT_MAKE_FLAGS=
 
 ARG FW_VERSION=main
 ARG SW_VERSION=1.0.0
-ARG CCACHE_DIR="/builder/.cache/ccache"
-# ARG TAG=
+
 ARG HOME="/builder"
-ARG OPENWRT_CONFIG_INFO_URL="https://downloads.openwrt.org/releases/25.12.6/targets/bcm53xx/generic/config.buildinfo"
+ARG CONFIG_INFO_URL="https://downloads.openwrt.org/releases/25.12.6/targets/bcm53xx/generic/config.buildinfo"
 ARG SDK_DIR="${HOME}/openwrt.git"
 #ARG STAGING_DIR="${SDK_DIR}/staging_dir/host/bin"
 ARG SCRIPTS_DIR="/scripts"
 ARG PATCHES_DIR="/patches"
 #ARG KEYS_DIR="${HOME}/keys"
 ARG MAKEFLAGS="-j$(nproc)"
-ARG CCACHE_CAPACITY="5G"
 
 ENV \
-  OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
+  GCC_COLORS="error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01" \
+  CONFIG_INFO_URL=${CONFIG_INFO_URL} \
+  MAKEFLAGS=${MAKEFLAGS} \
+  SDK_DIR=${SDK_DIR} \
+  SCRIPTS_DIR=${SCRIPTS_DIR} \
+  PATCHES_DIR=${PATCHES_DIR} \
   FW_VERSION=${FW_VERSION} \
-  SW_VERSION=${SW_VERSION}
+  SW_VERSION=${SW_VERSION} \
+  CCACHE_DIR=/builder/ccache \
+  CCACHE_BASEDIR=${SDK_DIR} \
+  CCACHE_NOHASHDIR=1 \
+  CCACHE_MAXSIZE=10G \
+  CCACHE_COMPRESS=1 \
+  CCACHE_COMPILERCHECK=content \
+  OPENWRT_MAKE_FLAGS=${OPENWRT_MAKE_FLAGS}
 
-RUN apk add --no-cache \
+WORKDIR /workdir
+
+RUN sed -i 's|#\(.*community\)|\1|' /etc/apk/repositories \
+    && \
+    apk add --no-cache \
     argp-standalone \
     asciidoc \
     bash \
     bc \
-    binutils \
-    bzip2 \
+    bison \
+    build-base \
     ccache \
+    bzip2 \
+    cdrkit \
     coreutils \
     curl \
-    diffutils \
     diffutils \
     elfutils-dev \
     findutils \
     flex \
-    g++ \
     gawk \
-    gcc \
     gettext \
     git \
+    gpg \
     grep \
     gzip \
     intltool \
+    jq \
+    less \
     libxslt \
     linux-headers \
-    make \
     moreutils \
     musl-fts-dev \
     musl-libintl \
     musl-obstack-dev \
     ncurses-dev \
     openssl-dev \
-    patch \
     perl \
-    py3-distutils-extra \
     py3-setuptools \
     python3-dev \
     rsync \
-    rsync \
+    swig \
     tar \
     unzip \
     util-linux \
     vim \
     wget \
     zlib-dev \
-  && \
-  addgroup 'buildbot' && \
-  adduser -h /builder -s '/bin/bash' -G 'buildbot' -D 'buildbot'
+    zstd \
+    && \
+    ln -sf /usr/lib/libncurses.so /usr/lib/libtinfo.so
+
+# RUN \
+#     addgroup -g "${USER_GID}" "${BUILD_USER}" \
+#     && adduser -u "${USER_UID}" -G "${BUILD_USER}" -h ${HOME} -s /bin/bash -D "${BUILD_USER}" \
+#     && mkdir -p "${CCACHE_DIR}" "${SDK_DIR}" \
+#     && chown -R "${BUILD_USER}":"${BUILD_USER}" "${HOME}" \
+#     && chown -R "${BUILD_USER}":"${BUILD_USER}" "${CCACHE_DIR}"
+
+RUN \
+  if [ "${USER_UID}" -eq 0 ]; then \
+    mkdir -p "${CCACHE_DIR}" "${SDK_DIR}"; \
+  else \
+    EXISTING_GROUP="$(getent group "${USER_GID}" | cut -d: -f1)"; \
+    if [ -z "${EXISTING_GROUP}" ]; then \
+      addgroup -g "${USER_GID}" "${BUILD_USER}"; \
+      TARGET_GROUP="${BUILD_USER}"; \
+    else \
+      TARGET_GROUP="${EXISTING_GROUP}"; \
+    fi; \
+    adduser -u "${USER_UID}" -G "${TARGET_GROUP}" -h "${HOME}" -s /bin/bash -D "${BUILD_USER}" \
+    && mkdir -p "${CCACHE_DIR}" "${SDK_DIR}" \
+    && chown -R "${USER_UID}:${USER_GID}" "${HOME}" \
+    && chown -R "${USER_UID}:${USER_GID}" "${CCACHE_DIR}"; \
+  fi
 
 RUN \
   echo "TZ=America/Chicago; export TZ\n" >> "/etc/bash.bashrc" && \
   echo "LC_ALL=C.UTF-8; export LC_ALL\n" >> "/etc/bash.bashrc" && \
   echo "EDITOR=vim; export EDITOR\n" >> "/etc/bash.bashrc" && \
   echo "VISUAL=vim; export VISUAL\n" >> "/etc/bash.bashrc" && \
-  echo "PATH=$PATH:${HOME}/openwrt.git/staging_dir/host/bin\n" >> "/etc/bash.bashrc" && \
-  echo "CCACHE_DIR=${CCACHE_DIR}; export CCACHE_DIR\n" >> "/etc/bash.bashrc" && \
-  # Container rebuilds often update compiler timestamps (mtime), so
-  # it is best if ccache hashes the compiler binary instead of checking
-  # timestamps.
-  echo "CCACHE_COMPILERCHECK=content; export CCACHE_COMPILERCHECK\n" >> "/etc/bash.bashrc" && \
-  echo "alias make='make -j10 V=sc'" >> "/etc/profile"
-
-# TODO(JEFF): chmod +x
+  echo "PATH=$PATH:${HOME}/openwrt.git/staging_dir/host/bin\n" >> "/etc/bash.bashrc"
 
 COPY scripts/adbdump.sh "${SCRIPTS_DIR}/adbdump.sh"
 COPY scripts/auto-sign.sh "${SCRIPTS_DIR}/auto-sign.sh"
@@ -92,10 +126,14 @@ COPY scripts/sign-packages.sh "${SCRIPTS_DIR}/sign-packages.sh"
 COPY scripts/sync-packages-index.bash "${SCRIPTS_DIR}/sync-packages-index.bash"
 
 RUN mkdir -p "${PATCHES_DIR}"
-COPY patches/0005-b43-next-Fix-missing-ssb.ko-symbols.patch "${PATCHES_DIR}/b43-next-Fix-missing-ssb.ko-symbols.patch"
-COPY patches/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch "${PATCHES_DIR}/Add-b43-next-firmware-for-ASUS-RT-AC68U.patch"
+COPY patches/0001-NETGEAR-R7000-and-ASUS-RT-AC68U-firmware-image.patch "${PATCHES_DIR}/0001-NETGEAR-R7000-and-ASUS-RT-AC68U-firmware-image.patch"
+COPY patches/0002-Add-b43-next-firmware-for-NETGEAR-R7000.patch "${PATCHES_DIR}/0002-Add-b43-next-firmware-for-NETGEAR-R7000.patch"
+COPY patches/0003-Removal-of-patch.patch "${PATCHES_DIR}/patches/0003-Removal-of-patch.patch"
+COPY patches/0004-Revert-Removal-of-patch.patch "${PATCHES_DIR}/0004-Revert-Removal-of-patch.patch"
+COPY patches/0005-b43-next-Fix-missing-ssb.ko-symbols.patch "${PATCHES_DIR}/0005-b43-next-Fix-missing-ssb.ko-symbols.patch"
+COPY patches/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch "${PATCHES_DIR}/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch"
 
-USER buildbot
+USER ${USER_UID}:${USER_GID}
 
 # TODO(JEFF): generate sign keys
 # !! Signing keys should be generated on the host and not inside the build box
@@ -104,17 +142,10 @@ USER buildbot
 
 RUN \
   curl --output "/tmp/config.buildinfo" \
-    "${OPENWRT_CONFIG_INFO_URL}"
+    "${CONFIG_INFO_URL}"
 
-# FIXME: Setup ccache
+# Setup ccache
 # Mounts a persistent BuildKit cache volume during compilation
-RUN \
-  mkdir -p "${HOME}/.cache/ccache" \
-  && \
-  ccache -M"${CCACHE_CAPACITY}" \
-  && \
-  ccache -s
-
 #RUN --mount=type=cache,target=${CCACHE_DIR} \
   #ccache -M"${CCACHE_CAPACITY}" \
   #&& \
@@ -153,4 +184,4 @@ RUN \
   ./scripts/feeds update -a && ./scripts/feeds install -a \
   && \
   make defconfig
-  #&& make -j10 V=sc FILES="${SDK_DIR}/files"
+  # && make -j10 V=sc FILES="${SDK_DIR}/files" ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR=${CCACHE_DIR}"

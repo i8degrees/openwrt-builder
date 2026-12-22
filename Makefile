@@ -1,16 +1,45 @@
+# Makefile:jeff
+#
+#
 
-VERSION ?= $(shell cat .sw_version)
-TAG ?= $(shell cat .name)
+IS_ROOTLESS := $(findstring rootless,$(shell docker info -f '{{.SecurityOptions}}' 2>/dev/null))
 
-DOCKER_USERID ?= i8degrees
-REPOSITORY ?= $(shell cat .tag)
-FW_VERSION ?= $(shell cat .fw_version)
-SW_VERSION ?= $(shell cat .sw_version)
-REDIST_DIR ?= $(shell pwd)/dist
-CPU_CORES="$(($(nproc)-1))"
-OPENWRT_CONFIG_INFO_URL ?= "https://openwrt.479831.xyz/snapshots/targets/bcm53xx/generic/config.buildinfo"
-CCACHE_CAPACITY ?= "2G"
-CCACHE_SOURCE ?=
+CPU_CORES 			?= $(($(nproc)))
+
+VERSION 				?= $(shell cat .sw_version)
+TAG 						?= $(shell cat .name)
+REDIST_DIR 			?= $(shell pwd)/dist
+
+DOCKER_USERID 	?= i8degrees
+FW_VERSION 			?= $(shell cat .fw_version)
+SW_VERSION 			?= $(shell cat .sw_version)
+
+REPOSITORY 			?= $(shell cat .tag)
+RAW_ALPINE_TAG 	?= $(REPOSITORY):alpine-$(FW_VERSION)
+ALPINE_TAG 			:= $(shell printf '%s' "$(RAW_ALPINE_TAG)" | tr '+' '_')
+RAW_DEBIAN_TAG 	?= $(REPOSITORY):debian-$(FW_VERSION)
+DEBIAN_TAG 			:= $(shell printf '%s' "$(RAW_DEBIAN_TAG)" | tr '+' '_')
+
+# Host path to your OpenWrt checkout (override via
+# `make HOST_SRC=/path/to/openwrt`)
+# HOST_SRC      	?= $(abspath $(CURDIR)/../openwrt-builder.git)
+
+# Bind mounts
+HOST_BIN   			:= $(CURDIR)/bin
+# Fixed container volume(s)
+CCACHE_VOL    	:= openwrt-ccache
+
+ifeq ($(IS_ROOTLESS),rootless)
+	HOST_UID := 0
+	HOST_GID := 0
+	OPENWRT_MAKE_FLAGS := FORCE_UNSAFE_CONFIGURE=1
+else
+	HOST_UID := $(shell id -u)
+	HOST_GID := $(shell id -g)
+	OPENWRT_MAKE_FLAGS :=
+endif
+
+CONFIG_INFO_URL	?= "https://openwrt.479831.xyz/snapshots/targets/bcm53xx/generic/config.buildinfo"
 
 all: help
 
@@ -82,67 +111,96 @@ copy_files:
 fix_perms:
 	sudo chown jeff:staff -R dist/
 
+.PHONY: build
 build:
 	make build_alpine
 	make build_debian
+.PHONY: build_debian
 build_debian:
-	@echo "INFO: Building $(REPOSITORY):debian-$(FW_VERSION) Docker container..."
+	@echo "INFO: Building $(DOCKER_USERID)/$(DEBIAN_TAG) Docker container..."
+	mkdir -pv "$(CURDIR)/bin"
+	# !! chown 100000:100000 bin
+	# !! (this step should only be done when running Docker as root)
 	docker build \
-		--tag $(DOCKER_USERID)/$(REPOSITORY):debian-$(FW_VERSION) \
+		--tag $(DOCKER_USERID)/$(DEBIAN_TAG) \
 		--network=host \
 		--push \
+		--pull \
+		--progress=plain \
 		--file Dockerfile.debian \
-		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
-		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
+		--build-arg OPENWRT_MAKE_FLAGS=${OPENWRT_MAKE_FLAGS} \
+		--build-arg USER_UID=${HOST_UID} \
+		--build-arg USER_GID=${HOST_GID} \
+		--build-arg CONFIG_INFO_URL=${CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
 		--build-arg FW_VERSION=${FW_VERSION} \
 		--build-arg SW_VERSION=${SW_VERSION} \
 	.
+.PHONY: build_alpine
 build_alpine:
-	@echo "INFO: Building $(REPOSITORY):alpine-$(FW_VERSION) Docker container..."
+	@echo "INFO: Building $(DOCKER_USERID)/$(ALPINE_TAG) Docker container..."
+	mkdir -pv "$(CURDIR)/bin"
+	# !! chown 100000:100000 bin
+	# !! (this step should only be done when running Docker as root)
 	docker build \
-		--tag $(DOCKER_USERID)/$(REPOSITORY):alpine-$(FW_VERSION) \
+		--tag $(DOCKER_USERID)/$(ALPINE_TAG) \
 		--network=host \
 		--push \
+		--pull \
+		--progress=plain \
 		--file Dockerfile.alpine \
-		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
-		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
+		--build-arg OPENWRT_MAKE_FLAGS=${OPENWRT_MAKE_FLAGS} \
+		--build-arg USER_UID=${HOST_UID} \
+		--build-arg USER_GID=${HOST_GID} \
+		--build-arg CONFIG_INFO_URL=${CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
 		--build-arg FW_VERSION=${FW_VERSION} \
 		--build-arg SW_VERSION=${SW_VERSION} \
 	.
+# --workdir "/builder/openwrt.git"
+# --workdir "/workdir"
+.PHONY: test_alpine
 test_alpine:
-	docker run --name $(REPOSITORY):alpine-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
-		$(REPOSITORY):alpine-$(FW_VERSION) /bin/bash
+	docker run \
+		--rm -it --tty \
+		--ulimit 'nofile=1024:262144' \
+		--volume "$(PWD):/workdir" \
+		--volume "$(HOST_BIN):/builder/openwrt.git/bin" \
+		--workdir "/builder/openwrt.git" \
+		--volume "$(CCACHE_VOL):/builder/ccache" \
+	$(DOCKER_USERID)/$(ALPINE_TAG) /bin/bash
+.PHONY: test_debian
 test_debian:
-	docker run --name $(REPOSITORY):debian-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
-		$(REPOSITORY):debian-$(FW_VERSION) /bin/bash
-test_alpine-remote:
-	docker run --name $(REPOSITORY):alpine-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
-		$(DOCKER_USERID)/$(REPOSITORY):alpine-$(FW_VERSION) /bin/bash
-test_debian-remote:
-	docker run --name $(REPOSITORY):debian-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
-		$(DOCKER_USERID)/$(REPOSITORY):debian-$(FW_VERSION) /bin/bash
-
+	docker run \
+		--rm -it --tty \
+		--ulimit 'nofile=1024:262144' \
+		--volume "$(PWD):/workdir" \
+		--volume "$(HOST_BIN):/builder/openwrt.git/bin" \
+		--workdir "/builder/openwrt.git" \
+		--volume "$(CCACHE_VOL):/builder/ccache" \
+	$(DOCKER_USERID)/$(DEBIAN_TAG) /bin/bash
 # !! experimental / broken
+.PHONY: build_with_local_ccache
 build_with_local_ccache:
-	docker build \
+	CCACHE_DIR=xxx docker build \
   	--cache-from type=local,src=/mnt/fs1/ccache \
   	--cache-to type=local,dest=${CCACHE_DIR},mode=max \
 		--network=host \
 		--push \
 		--file Dockerfile.alpine \
-		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
-		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
+		--build-arg OPENWRT_MAKE_FLAGS=${OPENWRT_MAKE_FLAGS} \
+		--build-arg USER_UID=${HOST_UID} \
+		--build-arg USER_GID=${HOST_GID} \
+		--build-arg CONFIG_INFO_URL=${CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
 		--build-arg FW_VERSION=${FW_VERSION} \
 		--build-arg SW_VERSION=${SW_VERSION} \
   	--tag $(REPOSITORY):alpine-$(FW_VERSION) \
 	.
-
 # !! experimental (untested on this repo!)
 # WARNING! Will automatically push, since multi-platform images are not available locally.
 # Use `REPOSITORY` arg to specify which container repository to push the images to.
+.PHONY: buildx
 buildx:
 	#docker run --privileged --rm tonistiigi/binfmt --install linux/amd64
 	docker run --rm tonistiigi/binfmt --install linux/amd64
@@ -151,6 +209,6 @@ buildx:
 	docker buildx build \
 		--platform linux/amd64 \
 		--push \
-		-t $(REPOSITORY):$(SW_VERSION)-amd64 \
-		-f Dockerfile .
-.PHONY: buildx
+		--tag $(REPOSITORY):$(SW_VERSION)-amd64 \
+		-f Dockerfile
+	.
