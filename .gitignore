@@ -13,3 +13,6 @@ mounts/
 !mounts/config/.placeholder
 !mounts/source/.placeholder
 
+# git submodules
+vendor/
+
