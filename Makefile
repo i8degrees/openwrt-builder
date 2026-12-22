@@ -1,9 +1,10 @@
 
-VERSION ?= $(shell cat .version)
+VERSION ?= $(shell cat .sw_version)
 TAG ?= $(shell cat .name)
 
 DOCKER_USERID ?= i8degrees
 REPOSITORY ?= $(shell cat .tag)
+FW_VERSION ?= $(shell cat .fw_version)
 NEWVERSION ?= 1.0.0
 REDIST_DIR ?= $(shell pwd)/dist
 CPU_CORES="$(($(nproc)-1))"
@@ -85,39 +86,41 @@ build:
 	make build_alpine
 	make build_debian
 build_debian:
-	@echo "INFO: Building $(REPOSITORY):debian-$(NEWVERSION) Docker container..."
+	@echo "INFO: Building $(REPOSITORY):debian-$(FW_VERSION) Docker container..."
 	docker build \
-		--tag $(DOCKER_USERID)/$(REPOSITORY):debian-$(NEWVERSION) \
+		--tag $(DOCKER_USERID)/$(REPOSITORY):debian-$(FW_VERSION) \
 		--network=host \
 		--push \
 		--file Dockerfile.debian \
 		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
 		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
+		--build-arg FW_VERSION=${FW_VERSION} \
 	.
 build_alpine:
-	@echo "INFO: Building $(REPOSITORY):alpine-$(NEWVERSION) Docker container..."
+	@echo "INFO: Building $(REPOSITORY):alpine-$(FW_VERSION) Docker container..."
 	docker build \
-		--tag $(DOCKER_USERID)/$(REPOSITORY):alpine-$(NEWVERSION) \
+		--tag $(DOCKER_USERID)/$(REPOSITORY):alpine-$(FW_VERSION) \
 		--network=host \
 		--push \
 		--file Dockerfile.alpine \
 		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
 		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
+		--build-arg FW_VERSION=${FW_VERSION} \
 	.
 test_alpine:
-	docker run --name $(REPOSITORY):alpine-$(NEWVERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
-		$(REPOSITORY):alpine-$(NEWVERSION) /bin/bash
+	docker run --name $(REPOSITORY):alpine-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
+		$(REPOSITORY):alpine-$(FW_VERSION) /bin/bash
 test_debian:
-	docker run --name $(REPOSITORY):debian-$(NEWVERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
-		$(REPOSITORY):debian-$(NEWVERSION) /bin/bash
+	docker run --name $(REPOSITORY):debian-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
+		$(REPOSITORY):debian-$(FW_VERSION) /bin/bash
 test_alpine-remote:
-	docker run --name $(REPOSITORY):alpine-$(NEWVERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
-		$(DOCKER_USERID)/$(REPOSITORY):alpine-$(NEWVERSION) /bin/bash
+	docker run --name $(REPOSITORY):alpine-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
+		$(DOCKER_USERID)/$(REPOSITORY):alpine-$(FW_VERSION) /bin/bash
 test_debian-remote:
-	docker run --name $(REPOSITORY):debian-$(NEWVERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
-		$(DOCKER_USERID)/$(REPOSITORY):debian-$(NEWVERSION) /bin/bash
+	docker run --name $(REPOSITORY):debian-$(FW_VERSION) --rm -it --tty --ulimit 'nofile=1024:262144' --volume "$(PWD):/workdir" --workdir "/workdir" \
+		$(DOCKER_USERID)/$(REPOSITORY):debian-$(FW_VERSION) /bin/bash
 
 # !! experimental / broken
 build_with_local_ccache:
@@ -130,7 +133,9 @@ build_with_local_ccache:
 		--build-arg CCACHE_CAPACITY=${CCACHE_CAPACITY} \
 		--build-arg OPENWRT_CONFIG_INFO_URL=${OPENWRT_CONFIG_INFO_URL} \
 		--build-arg CPU_CORES=${CPU_CORES} \
+		--build-arg FW_VERSION=${FW_VERSION} \
   	--tag $(REPOSITORY):alpine-$(NEWVERSION) \
+  	--tag $(REPOSITORY):alpine-$(FW_VERSION) \
 	.
 
 # !! experimental (untested on this repo!)
