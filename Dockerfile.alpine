@@ -113,11 +113,11 @@ RUN \
   fi
 
 RUN \
-  echo "TZ=America/Chicago; export TZ\n" >> "/etc/bash.bashrc" && \
-  echo "LC_ALL=C.UTF-8; export LC_ALL\n" >> "/etc/bash.bashrc" && \
-  echo "EDITOR=vim; export EDITOR\n" >> "/etc/bash.bashrc" && \
-  echo "VISUAL=vim; export VISUAL\n" >> "/etc/bash.bashrc" && \
-  echo "PATH=$PATH:${HOME}/openwrt.git/staging_dir/host/bin\n" >> "/etc/bash.bashrc"
+  echo "TZ=America/Chicago; export TZ" >> "/etc/bash.bashrc" && \
+  echo "LC_ALL=C.UTF-8; export LC_ALL" >> "/etc/bash.bashrc" && \
+  echo "EDITOR=vim; export EDITOR" >> "/etc/bash.bashrc" && \
+  echo "VISUAL=vim; export VISUAL" >> "/etc/bash.bashrc" && \
+  echo "PATH=$PATH:${HOME}/openwrt.git/staging_dir/host/bin" >> "/etc/bash.bashrc"
 
 COPY scripts/adbdump.sh "${SCRIPTS_DIR}/adbdump.sh"
 COPY scripts/auto-sign.sh "${SCRIPTS_DIR}/auto-sign.sh"
@@ -184,4 +184,4 @@ RUN \
   ./scripts/feeds update -a && ./scripts/feeds install -a \
   && \
   make defconfig
-  # && make -j10 V=sc FILES="${SDK_DIR}/files" ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR=${CCACHE_DIR}"
+  # && make -j10 V=sc FILES="${SDK_DIR}/files" ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}"
