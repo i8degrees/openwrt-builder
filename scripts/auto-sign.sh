@@ -12,10 +12,10 @@ cp "${SIGN_KEYS_DIR}/private-key.pem" \
 cp "${SIGN_KEYS_DIR}/public-key.pem" \
   "$SDK_DIR/public-key.pem"
 
-echo "You must ensure that CONFIG_SIGNED_PACKAGES=y is \n"
-echo "present in ${SDK_DIR}/.config.\n"
+echo "You must ensure that CONFIG_SIGNED_PACKAGES=y is"
+echo "present in ${SDK_DIR}/.config."
 echo
-echo "Run make package/index\n"
+echo "Run make package/index"
 echo
 echo "OpenWrt will automatically generates signed packages.adb"
 echo "files across your output directories." 
