@@ -39,6 +39,10 @@ else
 	OPENWRT_MAKE_FLAGS :=
 endif
 
+ifeq ($(ADMIN_PUSH),1)
+	EXTRA_DOCKER_OPTS	:= --push
+endif
+
 CONFIG_INFO_URL	?= "https://openwrt.479831.xyz/snapshots/targets/bcm53xx/generic/config.buildinfo"
 
 all: help
@@ -124,7 +128,7 @@ build_debian:
 	docker build \
 		--tag $(DOCKER_USERID)/$(DEBIAN_TAG) \
 		--network=host \
-		--push \
+		$(EXTRA_DOCKER_OPTS) \
 		--pull \
 		--progress=plain \
 		--file Dockerfile.debian \
@@ -145,7 +149,7 @@ build_alpine:
 	docker build \
 		--tag $(DOCKER_USERID)/$(ALPINE_TAG) \
 		--network=host \
-		--push \
+		$(EXTRA_DOCKER_OPTS) \
 		--pull \
 		--progress=plain \
 		--file Dockerfile.alpine \
@@ -192,7 +196,7 @@ build_with_local_ccache:
   	--cache-from type=local,src=/mnt/fs1/ccache \
   	--cache-to type=local,dest=${CCACHE_DIR},mode=max \
 		--network=host \
-		--push \
+		$(EXTRA_DOCKER_OPTS) \
 		--file Dockerfile.alpine \
 		--build-arg OPENWRT_MAKE_FLAGS=${OPENWRT_MAKE_FLAGS} \
 		--build-arg USER_UID=${HOST_UID} \
@@ -214,7 +218,7 @@ buildx:
 	docker buildx use $(DOCKER_USERID)/$(REPOSITORY)-builder:$(SW_VERSION)
 	docker buildx build \
 		--platform linux/amd64 \
-		--push \
+		$(EXTRA_DOCKER_OPTS) \
 		--tag $(REPOSITORY):$(SW_VERSION)-amd64 \
 		-f Dockerfile
 	.
