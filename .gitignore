@@ -1,9 +1,16 @@
 
+# output redist dir
 bin/
 !bin/.placeholder
+# build artifacts
 build/
+# output redist dir
 dist/
 !dist/.placeholder
+
+# openssl keys
+keys/private-key.pem
+!keys/public-key.pem
 
 # backups
 *.bak

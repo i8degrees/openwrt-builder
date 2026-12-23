@@ -161,6 +161,7 @@ build_alpine:
 # --workdir "/workdir"
 .PHONY: test_alpine
 test_alpine:
+	make generate_sign_keys
 	docker run \
 		--rm -it --tty \
 		--ulimit 'nofile=1024:262144' \
@@ -168,9 +169,12 @@ test_alpine:
 		--volume "$(HOST_BIN):/builder/openwrt.git/bin" \
 		--workdir "/builder/openwrt.git" \
 		--volume "$(CCACHE_VOL):/builder/ccache" \
+		--volume "$(PWD)/keys/private-key.pem:/builder/openwrt.git/private-key.pem:ro" \
+		--volume "$(PWD)/keys/public-key.pem:/builder/openwrt.git/public-key.pem:ro" \
 	$(DOCKER_USERID)/$(ALPINE_TAG) /bin/bash
 .PHONY: test_debian
 test_debian:
+	make generate_sign_keys
 	docker run \
 		--rm -it --tty \
 		--ulimit 'nofile=1024:262144' \
@@ -178,6 +182,8 @@ test_debian:
 		--volume "$(HOST_BIN):/builder/openwrt.git/bin" \
 		--workdir "/builder/openwrt.git" \
 		--volume "$(CCACHE_VOL):/builder/ccache" \
+		--volume "$(PWD)/keys/private-key.pem:/builder/openwrt.git/private-key.pem:ro" \
+		--volume "$(PWD)/keys/public-key.pem:/builder/openwrt.git/public-key.pem:ro" \
 	$(DOCKER_USERID)/$(DEBIAN_TAG) /bin/bash
 # !! experimental / broken
 .PHONY: build_with_local_ccache
@@ -212,3 +218,7 @@ buildx:
 		--tag $(REPOSITORY):$(SW_VERSION)-amd64 \
 		-f Dockerfile
 	.
+.PHONY: generate_sign_keys
+generate_sign_keys:
+	$(CURDIR)/scripts/gen-package-key.sh "$(CURDIR)/keys"
+	cp -av "$(CURDIR)/keys/public-key.pem" files/etc/apk/keys/public-key.pem

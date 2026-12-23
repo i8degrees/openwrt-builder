@@ -10,23 +10,21 @@ ARG OPENWRT_MAKE_FLAGS=
 
 ARG FW_VERSION=main
 ARG SW_VERSION=1.0.0
+ARG OPENWRT_SNAPSHOT_SHA=b37e338a57a3c
 
 ARG HOME="/builder"
 ARG CONFIG_INFO_URL="https://downloads.openwrt.org/releases/25.12.6/targets/bcm53xx/generic/config.buildinfo"
 ARG SDK_DIR="${HOME}/openwrt.git"
-#ARG STAGING_DIR="${SDK_DIR}/staging_dir/host/bin"
-ARG SCRIPTS_DIR="/scripts"
-ARG PATCHES_DIR="/patches"
-#ARG KEYS_DIR="${HOME}/keys"
 ARG MAKEFLAGS="-j$(nproc)"
 
 ENV \
   GCC_COLORS="error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01" \
+  HOME=${HOME} \
   CONFIG_INFO_URL=${CONFIG_INFO_URL} \
   MAKEFLAGS=${MAKEFLAGS} \
   SDK_DIR=${SDK_DIR} \
-  SCRIPTS_DIR=${SCRIPTS_DIR} \
-  PATCHES_DIR=${PATCHES_DIR} \
+  SCRIPTS_DIR="/scripts" \
+  PATCHES_DIR="/patches" \
   FW_VERSION=${FW_VERSION} \
   SW_VERSION=${SW_VERSION} \
   CCACHE_DIR=/builder/ccache \
@@ -35,7 +33,8 @@ ENV \
   CCACHE_MAXSIZE=10G \
   CCACHE_COMPRESS=1 \
   CCACHE_COMPILERCHECK=content \
-  OPENWRT_MAKE_FLAGS=${OPENWRT_MAKE_FLAGS}
+  OPENWRT_MAKE_FLAGS=${OPENWRT_MAKE_FLAGS} \
+  OPENWRT_SNAPSHOT_SHA=${OPENWRT_SNAPSHOT_SHA}
 
 WORKDIR /workdir
 
@@ -76,6 +75,8 @@ RUN apt-get update && apt-get install --no-install-recommends --no-install-sugge
   && rm -f -r "/var/lib/apt/" \
   && rm -f -r "/var/cache/apt/";
 
+# Setup build user, dependent upon whether or not we are using a Rootless
+# Docker or not.
 RUN \
   if [ "${USER_UID}" -eq 0 ]; then \
     mkdir -p "${CCACHE_DIR}" "${SDK_DIR}"; \
@@ -87,16 +88,7 @@ RUN \
     && chown -R "${BUILD_USER}:${BUILD_USER}" "${CCACHE_DIR}"; \
   fi
 
-# setup locale
-#RUN \
-  #sed -i "s@^# \(en_US*\)@\1@g" /etc/locale.gen > /dev/null 2>&1 \
-  #&& \
-  #locale-gen > /dev/null 2>&1 \
-  #&& \
-  #echo "LANG=en_US.UTF-8\nLC_ALL=en_US.UTF-8" > "/etc/default/locale.conf"
-
 # Setup bashrc for buildbot user
-# echo "LC_ALL=en_US.UTF-8; export LC_ALL\n" >> "/etc/bash.bashrc" && \
 RUN \
   echo "TZ=America/Chicago; export TZ" >> "/etc/bash.bashrc" && \
   echo "LC_ALL=C.UTF-8; export LC_ALL" >> "/etc/bash.bashrc" && \
@@ -104,14 +96,14 @@ RUN \
   echo "VISUAL=vim; export VISUAL" >> "/etc/bash.bashrc" && \
   echo "PATH=$PATH:${HOME}/openwrt.git/staging_dir/host/bin" >> "/etc/bash.bashrc"
 
-# TODO(JEFF): chmod +x
-
+# Copy our handy package && deployment scripts
 COPY scripts/adbdump.sh "${SCRIPTS_DIR}/adbdump.sh"
 COPY scripts/auto-sign.sh "${SCRIPTS_DIR}/auto-sign.sh"
 COPY scripts/gen-package-key.sh "${SCRIPTS_DIR}/gen-package-key.sh"
 COPY scripts/sign-packages.sh "${SCRIPTS_DIR}/sign-packages.sh"
 COPY scripts/sync-packages-index.bash "${SCRIPTS_DIR}/sync-packages-index.bash"
 
+# Copy our complete patchset for use inside the container
 RUN mkdir -p "${PATCHES_DIR}"
 COPY patches/0001-NETGEAR-R7000-and-ASUS-RT-AC68U-firmware-image.patch "${PATCHES_DIR}/0001-NETGEAR-R7000-and-ASUS-RT-AC68U-firmware-image.patch"
 COPY patches/0002-Add-b43-next-firmware-for-NETGEAR-R7000.patch "${PATCHES_DIR}/0002-Add-b43-next-firmware-for-NETGEAR-R7000.patch"
@@ -121,9 +113,6 @@ COPY patches/0005-b43-next-Fix-missing-ssb.ko-symbols.patch "${PATCHES_DIR}/0005
 COPY patches/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch "${PATCHES_DIR}/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch"
 
 USER ${USER_UID}:${USER_GID}
-
-# TODO(JEFF): generate sign keys
-# !! Signing keys should be generated on the host and not inside the build box
 
 #cd <openwrt repo>; git worktree add ../openwrt-<branch name> -b <branch name>; cd ../openwrt-<branch name>
 
@@ -146,15 +135,19 @@ RUN \
   && \
   git clone https://github.com/openwrt/openwrt.git "${SDK_DIR}"
 
+# Home of the nvram-fix-kit, b43-next and bcm53xx-performance-kit patchsets
 WORKDIR /builder/Broadcom.git
 RUN \
   git checkout Firmware-5-december
 
 WORKDIR "${SDK_DIR}"
+
+# Files that should be baked into the firmware ROM must be copied to the
+# destination inside the container.
 COPY files "${SDK_DIR}/files"
 
 RUN \
-  git checkout b37e338a57a3c \
+  git checkout ${OPENWRT_SNAPSHOT_SHA} \
   && \
   cp -av /tmp/config.buildinfo .config \
   && \
