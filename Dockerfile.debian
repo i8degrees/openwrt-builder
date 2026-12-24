@@ -1,5 +1,5 @@
 
-
+# FROM debian:13 AS build-stage
 FROM docker.io/debian:13
 #FROM openwrt/sdk:x86_64-main
 
@@ -11,10 +11,15 @@ ARG OPENWRT_MAKE_FLAGS=
 ARG FW_VERSION=main
 ARG SW_VERSION=1.0.0
 ARG OPENWRT_SNAPSHOT_SHA=b37e338a57a3c
+ARG OPENWRT_DEVICE=bcm53xx
+ARG CPU_CORES=
 
 ARG HOME="/builder"
 ARG CONFIG_INFO_URL="https://downloads.openwrt.org/releases/25.12.6/targets/bcm53xx/generic/config.buildinfo"
 ARG SDK_DIR="${HOME}/openwrt.git"
+
+# TODO(JEFF): Implement CPU_CORES w/ MAKEFLAGS
+# ARG CPU_CORES=
 ARG MAKEFLAGS="-j$(nproc)"
 
 ENV \
@@ -34,7 +39,9 @@ ENV \
   CCACHE_COMPRESS=1 \
   CCACHE_COMPILERCHECK=content \
   OPENWRT_MAKE_FLAGS=${OPENWRT_MAKE_FLAGS} \
-  OPENWRT_SNAPSHOT_SHA=${OPENWRT_SNAPSHOT_SHA}
+  OPENWRT_SNAPSHOT_SHA=${OPENWRT_SNAPSHOT_SHA} \
+  OPENWRT_DEVICE=${OPENWRT_DEVICE} \
+  CPU_CORES=${CPU_CORES}
 
 WORKDIR /workdir
 
@@ -114,11 +121,19 @@ COPY patches/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch "${PATCHES_DIR}/
 
 USER ${USER_UID}:${USER_GID}
 
+# TODO(JEFF): should be provided by the host worktree???
 #cd <openwrt repo>; git worktree add ../openwrt-<branch name> -b <branch name>; cd ../openwrt-<branch name>
 
+# Consider storing our firmware image configurations in a sub-dir called
+# `devices`. When no device profile is set, we can ???
+# COPY devices/$DEVICE.config /home/openwrt/openwrt/.config
+# USER root
+# RUN chmod 777 /home/openwrt/openwrt/.config
 RUN \
- curl --output "/tmp/config.buildinfo" \
-   "${CONFIG_INFO_URL}"
+  if [ "${OPENWRT_DEVICE}" = "bcm53xx" ]; then \
+    curl --output "/tmp/config.buildinfo" \
+      "${CONFIG_INFO_URL}"; \
+  fi
 
 # Setup ccache
 # Mounts a persistent BuildKit cache volume during compilation
@@ -129,17 +144,15 @@ RUN \
 
 WORKDIR "${HOME}"
 
-# TODO(JEFF): should be provided by the host worktree???
+# openwrt.git - Firmware distribution snapshot of the main branch
+# Broadcom.git - Home of the nvram-fix-kit, b43-next and
+# bcm53xx-performance-kit patchsets that led to this project
 RUN \
-  git clone https://github.com/egc112/Broadcom.git Broadcom.git \
-  && \
-  git clone https://github.com/openwrt/openwrt.git "${SDK_DIR}"
-
-# Home of the nvram-fix-kit, b43-next and bcm53xx-performance-kit patchsets
-WORKDIR /builder/Broadcom.git
-RUN \
-  git checkout Firmware-5-december
-
+  git clone https://github.com/openwrt/openwrt.git "${SDK_DIR}" \
+  && git clone -b Firmware-5-december https://github.com/egc112/Broadcom.git Broadcom.git
+# WORKDIR /builder/Broadcom.git
+# RUN \
+  # git checkout Firmware-5-december
 WORKDIR "${SDK_DIR}"
 
 # Files that should be baked into the firmware ROM must be copied to the
@@ -148,20 +161,23 @@ COPY files "${SDK_DIR}/files"
 
 RUN \
   git checkout ${OPENWRT_SNAPSHOT_SHA} \
-  && \
-  cp -av /tmp/config.buildinfo .config \
-  && \
-  $HOME/Broadcom.git/nvram-fix-kit/apply.sh . \
-  && \
-  $HOME/Broadcom.git/b43-next-build-kit/apply.sh . \
-  && \
-  $HOME/Broadcom.git/bcm53xx-performance-kit/apply.sh . \
-  && \
-  cat .config | grep -vE 'b43-next' \
-  && \
-  cat .config | grep -vE 'usb-storage' \
-  && \
-  ./scripts/feeds update -a && ./scripts/feeds install -a \
-  && \
-  make defconfig
-  # && make -j10 V=sc FILES="${SDK_DIR}/files" ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}"
+  && cp -av /tmp/config.buildinfo .config \
+  && $HOME/Broadcom.git/nvram-fix-kit/apply.sh . \
+  && $HOME/Broadcom.git/b43-next-build-kit/apply.sh . \
+  && $HOME/Broadcom.git/bcm53xx-performance-kit/apply.sh . \
+  && cat .config | grep -vE 'b43-next' \
+  && cat .config | grep -vE 'usb-storage' \
+  && ./scripts/feeds update -a && ./scripts/feeds install -a \
+  && make defconfig
+
+# TODO(JEFF): Always log the build
+# 1. make V=s 2>&1 | tee build.log | grep -i -E "^make.*(error|[12345]...Entering dir)"
+RUN \
+  if [ -z "${CPU_CORES}" ]; then \
+    echo make -j $(($(nproc)+1)) V=sc download world ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}" \
+    ; else \
+    echo make -j${CPU_CORES} V=sc download world ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}" \
+    ; fi
+
+# FROM scratch AS export-stage
+# COPY --from=build-stage ${SDK_DIR}/bin/ /
