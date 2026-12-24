@@ -6,10 +6,6 @@ IS_ROOTLESS := $(findstring rootless,$(shell docker info -f '{{.SecurityOptions}
 
 CPU_CORES 			?= $(($(nproc)))
 
-VERSION 				?= $(shell cat .sw_version)
-TAG 						?= $(shell cat .name)
-REDIST_DIR 			?= $(shell pwd)/dist
-
 DOCKER_USERID 	?= i8degrees
 FW_VERSION 			?= $(shell cat .fw_version)
 SW_VERSION 			?= $(shell cat .sw_version)
@@ -47,74 +43,22 @@ CONFIG_INFO_URL	?= "https://openwrt.479831.xyz/snapshots/targets/bcm53xx/generic
 
 all: help
 
+.PHONY: help
 help:
-	@echo -e "$(TAG) v$(VERSION) usage"
+	@echo -e "$(DOCKER_USERID)/$(REPOSITORY):$(FW_VERSION) v$(SW_VERSION) usage"
 	@echo
 	@echo -e "This project is inspired by and thanks to the openwrt build guide"
-	@echo -e "at https://openwrt.org/docs/guide-developer/toolchain/nspawn"
+	@echo -e "at xxx"
 	@echo
 	@echo -e "One of the following targets:"
-	@echo -e "  on, down, off, list, status, shell, backup, restore, download"
+	@echo -e "  build, build_debian, build_alpine, run_debian, run_alpine"
+	@echo -e "  build_with_local_ccache, buildx, generate_sign_keys"
 	@echo
-	@echo -e "NOTE: All targets here require sudo privileges!"
+	@echo -e "Begin building or running one of the distribution targets with"
+	@echo -e "XXX"
 	@echo
-	@echo -e "The $(TAG) systemd container can be setup by using the"
-	@echo -e "bootstrap target -- make bootstrap."
+	@echo -e "WIP"
 	@echo
-	@echo -e "The user login is builder. Use `su - builder` to operate under"
-	@echo -e "  this user. Never build as root!"
-	@echo
-	@echo -e "Lastly, as the builder user, you will want to clone the openwrt"
-	@echo -e "git repo:"
-	@echo
-	@echo -e "git clone https://github.com/openwrt/openwrt.git openwrt.git"
-	@echo
-
-status:
-	machinectl status $(TAG)
-list:
-	machinectl list
-on:
-	machinectl start $(TAG)
-down:
-	machinectl stop $(TAG)
-shell:
-	machinectl shell $(TAG)
-off:
-	machinectl poweroff $(TAG)
-backup:
-	machinectl clone $(TAG) $(TAG)-backup
-restore: backup
-	machinectl clone $(TAG)-backup $(TAG)
-bootstrap:
-	sudo bash bootstrap.sh
-# Asus RT-AC68U
-# NETGEAR R7000
-copy_ccache:
-	sudo machinectl copy-from $(TAG) /home/builder/.cache/ccache/ $(REDIST_DIR)/ccache --force
-download:
-	sudo machinectl copy-from $(TAG) /home/builder/openwrt.git/bin/ $(REDIST_DIR)/ --force
-	#make download_config
-	make copy_sign_key
-	make copy_gro_script
-	make copy_builder_scripts
-	make copy_files
-	make fix_perms
-download_config:
-	sudo machinectl copy-from $(TAG) /home/builder/openwrt.git/.config $(REDIST_DIR)/config.buildinfo --force
-copy_sign_key:
-	sudo machinectl copy-from $(TAG) /home/builder/openwrt-keys/public-key.pem $(REDIST_DIR)/public-key.pem --force
-copy_gro_script:
-	mkdir -p $(REDIST_DIR)/scripts
-	sudo machinectl copy-from $(TAG) /home/builder/Broadcom.git/bcm53xx-performance-kit/gro-off.sh $(REDIST_DIR)/scripts/gro-off.sh --force
-copy_builder_scripts:
-	sudo machinectl copy-from $(TAG) /home/builder/scripts/ $(REDIST_DIR)/scripts --force
-copy_files:
-	mkdir -p $(REDIST_DIR)/files
-	sudo machinectl copy-from $(TAG) /home/builder/openwrt.git/files/ $(REDIST_DIR)/files --force
-fix_perms:
-	sudo chown jeff:staff -R dist/
-
 .PHONY: build
 build:
 	make build_alpine

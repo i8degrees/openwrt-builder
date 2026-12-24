@@ -15,10 +15,11 @@ output as did the `systemd-container` scripts.
 ### systemd container
 
 ```shell
-make bootstrap
-make start
-make shell
-download
+make -f Makefile.systemd bootstrap
+make -f Makefile.systemd start
+make -f Makefile.systemd stop
+make -f Makefile.systemd shell
+make -f Makefile.systemd download
 ```
 
 ### docker container
