@@ -39,7 +39,7 @@ else
 	OPENWRT_MAKE_FLAGS :=
 endif
 
-ifeq ($(ADMIN_PUSH),1)
+ifeq ($(DOCKER_ADMIN),1)
 	EXTRA_DOCKER_OPTS	:= --push
 endif
 
@@ -163,8 +163,8 @@ build_alpine:
 	.
 # --workdir "/builder/openwrt.git"
 # --workdir "/workdir"
-.PHONY: test_alpine
-test_alpine:
+.PHONY: run_alpine
+run_alpine:
 	make generate_sign_keys
 	docker run \
 		--rm -it --tty \
@@ -176,8 +176,8 @@ test_alpine:
 		--volume "$(PWD)/keys/private-key.pem:/builder/openwrt.git/private-key.pem:ro" \
 		--volume "$(PWD)/keys/public-key.pem:/builder/openwrt.git/public-key.pem:ro" \
 	$(DOCKER_USERID)/$(ALPINE_TAG) /bin/bash
-.PHONY: test_debian
-test_debian:
+.PHONY: run_debian
+run_debian:
 	make generate_sign_keys
 	docker run \
 		--rm -it --tty \
