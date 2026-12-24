@@ -16,6 +16,12 @@ ALPINE_TAG 			:= $(shell printf '%s' "$(RAW_ALPINE_TAG)" | tr '+' '_')
 RAW_DEBIAN_TAG 	?= $(REPOSITORY):debian-$(FW_VERSION)
 DEBIAN_TAG 			:= $(shell printf '%s' "$(RAW_DEBIAN_TAG)" | tr '+' '_')
 
+# Whether or not to use ccache; this speeds up incremental builds
+# dramatically, especially when needing to start over. There is a risk of XXX
+#
+# (This option is not yet implemented; it is always used)
+USE_CCACHE			?= 1
+
 # Host path to your OpenWrt checkout (override via
 # `make HOST_SRC=/path/to/openwrt`)
 # HOST_SRC      	?= $(abspath $(CURDIR)/../openwrt-builder.git)
