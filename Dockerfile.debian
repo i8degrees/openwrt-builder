@@ -170,16 +170,29 @@ RUN \
   && cat .config | grep -vE 'b43-next' \
   && cat .config | grep -vE 'usb-storage' \
   && ./scripts/feeds update -a && ./scripts/feeds install -a \
-  && make defconfig
+  && make defconfig \
+  && git apply -v /patches/0001-NETGEAR-R7000-and-ASUS-RT-AC68U-firmware-image.patch \
+  && git apply -v /patches/0002-Add-b43-next-firmware-for-NETGEAR-R7000.patch \
+  && git apply -v /patches/0005-b43-next-Fix-missing-ssb.ko-symbols.patch  \
+  && git apply -v /patches/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch
 
-# TODO(JEFF): Always log the build
-# 1. make V=s 2>&1 | tee build.log | grep -i -E "^make.*(error|[12345]...Entering dir)"
+# The firmware build will likely fail when ran in parallel if this step
+# is skipped!
 RUN \
   if [ -z "${CPU_CORES}" ]; then \
-    echo make -j $(($(nproc)+1)) V=sc download world ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}" \
+    echo make -j $(($(nproc)+1)) V=s download ${OPENWRT_MAKE_FLAGS} \
     ; else \
-    echo make -j${CPU_CORES} V=sc download world ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}" \
+    echo make -j${CPU_CORES} V=s download ${OPENWRT_MAKE_FLAGS} \
     ; fi
+
+# Finally, build the firmware image!
+RUN \
+  if [ -z "${CPU_CORES}" ]; then \
+    echo make -j $(($(nproc)+1)) world ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}" V=s 2>&1 | tee build.log | grep -i -E "^make.*(error|[12345]...Entering dir)" \
+    ; else \
+    echo make -j${CPU_CORES} V=s world ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}" V=s 2>&1 | tee build.log | grep -i -E "^make.*(error|[12345]...Entering dir)" \
+    ; fi
+# 1. make V=s 2>&1 | tee build.log | grep -i -E "^make.*(error|[12345]...Entering dir)"
 
 # FROM scratch AS export-stage
 # COPY --from=build-stage ${SDK_DIR}/bin/ /
