@@ -1,6 +1,7 @@
 *
 #!bin
 #!dist
+!devices
 !files
 !keys
 !patches

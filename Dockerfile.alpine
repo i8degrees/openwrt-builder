@@ -16,17 +16,14 @@ ARG OPENWRT_DEVICE=bcm53xx
 ARG CPU_CORES=
 
 ARG HOME="/builder"
-ARG CONFIG_INFO_URL="https://downloads.openwrt.org/releases/25.12.6/targets/bcm53xx/generic/config.buildinfo"
 ARG SDK_DIR="${HOME}/openwrt.git"
 
 # TODO(JEFF): Implement CPU_CORES w/ MAKEFLAGS
-# ARG CPU_CORES=
 ARG MAKEFLAGS="-j$(nproc)"
 
 ENV \
   GCC_COLORS="error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01" \
   HOME=${HOME} \
-  CONFIG_INFO_URL=${CONFIG_INFO_URL} \
   MAKEFLAGS=${MAKEFLAGS} \
   SDK_DIR=${SDK_DIR} \
   SCRIPTS_DIR="/scripts" \
@@ -97,13 +94,6 @@ RUN sed -i 's|#\(.*community\)|\1|' /etc/apk/repositories \
     && \
     ln -sf /usr/lib/libncurses.so /usr/lib/libtinfo.so
 
-# RUN \
-#     addgroup -g "${USER_GID}" "${BUILD_USER}" \
-#     && adduser -u "${USER_UID}" -G "${BUILD_USER}" -h ${HOME} -s /bin/bash -D "${BUILD_USER}" \
-#     && mkdir -p "${CCACHE_DIR}" "${SDK_DIR}" \
-#     && chown -R "${BUILD_USER}":"${BUILD_USER}" "${HOME}" \
-#     && chown -R "${BUILD_USER}":"${BUILD_USER}" "${CCACHE_DIR}"
-
 # Setup build user, dependent upon whether or not we are using a Rootless
 # Docker or not.
 RUN \
@@ -133,7 +123,7 @@ RUN \
 
 # Copy our handy package && deployment scripts
 COPY scripts/adbdump.sh "${SCRIPTS_DIR}/adbdump.sh"
-COPY scripts/auto-sign.sh "${SCRIPTS_DIR}/auto-sign.sh"
+COPY scripts/build.sh "${SCRIPTS_DIR}/build.sh"
 COPY scripts/gen-package-key.sh "${SCRIPTS_DIR}/gen-package-key.sh"
 COPY scripts/sign-packages.sh "${SCRIPTS_DIR}/sign-packages.sh"
 COPY scripts/sync-packages-index.bash "${SCRIPTS_DIR}/sync-packages-index.bash"
@@ -151,17 +141,6 @@ USER ${USER_UID}:${USER_GID}
 # TODO(JEFF): should be provided by the host worktree???
 #cd <openwrt repo>; git worktree add ../openwrt-<branch name> -b <branch name>; cd ../openwrt-<branch name>
 
-# Consider storing our firmware image configurations in a sub-dir called
-# `devices`. When no device profile is set, we can ???
-# COPY devices/$DEVICE.config /home/openwrt/openwrt/.config
-# USER root
-# RUN chmod 777 /home/openwrt/openwrt/.config
-RUN \
-  if [ "${OPENWRT_DEVICE}" = "bcm53xx" ]; then \
-    curl --output "/tmp/config.buildinfo" \
-      "${CONFIG_INFO_URL}"; \
-  fi
-
 # Setup ccache
 # Mounts a persistent BuildKit cache volume during compilation
 #RUN --mount=type=cache,target=${CCACHE_DIR} \
@@ -177,10 +156,20 @@ WORKDIR "${HOME}"
 RUN \
   git clone https://github.com/openwrt/openwrt.git "${SDK_DIR}" \
   && git clone -b Firmware-5-december https://github.com/egc112/Broadcom.git Broadcom.git
-# WORKDIR /builder/Broadcom.git
-# RUN \
-  # git checkout Firmware-5-december
+
 WORKDIR "${SDK_DIR}"
+
+# !! This workaround sucks and should be refactored before this project
+# !! revision is completed. The next RUN statement fails due to the git
+# !! clone refusing to setup due to an existing file (our `.config`).
+USER root
+# Copy all of our target device configurations to the container
+COPY devices/ "${SDK_DIR}/devices"
+# Then, copy the chosen target device configuration to the build dir
+COPY "devices/${OPENWRT_DEVICE}.config" "${SDK_DIR}/.config"
+RUN chmod 777 ${SDK_DIR}/.config
+
+USER ${USER_UID}:${USER_GID}
 
 # Files that should be baked into the firmware ROM must be copied to the
 # destination inside the container.
@@ -188,36 +177,17 @@ COPY files "${SDK_DIR}/files"
 
 RUN \
   git checkout ${OPENWRT_SNAPSHOT_SHA} \
-  && cp -av /tmp/config.buildinfo .config \
   && $HOME/Broadcom.git/nvram-fix-kit/apply.sh . \
   && $HOME/Broadcom.git/b43-next-build-kit/apply.sh . \
   && $HOME/Broadcom.git/bcm53xx-performance-kit/apply.sh . \
   && cat .config | grep -vE 'b43-next' \
   && cat .config | grep -vE 'usb-storage' \
   && ./scripts/feeds update -a && ./scripts/feeds install -a \
-  && make defconfig \
-  && git apply -v /patches/0001-NETGEAR-R7000-and-ASUS-RT-AC68U-firmware-image.patch \
-  && git apply -v /patches/0002-Add-b43-next-firmware-for-NETGEAR-R7000.patch \
-  && git apply -v /patches/0005-b43-next-Fix-missing-ssb.ko-symbols.patch  \
-  && git apply -v /patches/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch
+  && make defconfig
 
-# The firmware build will likely fail when ran in parallel if this step
-# is skipped!
-RUN \
-  if [ -z "${CPU_CORES}" ]; then \
-    echo make -j $(($(nproc)+1)) V=s download ${OPENWRT_MAKE_FLAGS} \
-    ; else \
-    echo make -j${CPU_CORES} V=s download ${OPENWRT_MAKE_FLAGS} \
-    ; fi
-
-# Finally, build the firmware image!
-RUN \
-  if [ -z "${CPU_CORES}" ]; then \
-    echo make -j $(($(nproc)+1)) world ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}" V=s 2>&1 | tee build.log | grep -i -E "^make.*(error|[12345]...Entering dir)" \
-    ; else \
-    echo make -j${CPU_CORES} V=s world ${OPENWRT_MAKE_FLAGS} CONFIG_CCACHE=y CONFIG_CCACHE_DIR="${CCACHE_DIR}" V=s 2>&1 | tee build.log | grep -i -E "^make.*(error|[12345]...Entering dir)" \
-    ; fi
-# 1. make V=s 2>&1 | tee build.log | grep -i -E "^make.*(error|[12345]...Entering dir)"
+# !! This must be re-enabled once we are confident that we have a
+# !! reliable firmware building container.
+# RUN /scripts/build.sh
 
 # FROM scratch AS export-stage
 # COPY --from=build-stage ${SDK_DIR}/bin/ /
