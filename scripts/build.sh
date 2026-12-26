@@ -9,6 +9,7 @@
 # 2. Dockerfile.debian
 #
 
+# shellcheck disable=SC2034
 DEBUG=1
 #SIGN_PACKAGES=1
 
@@ -18,7 +19,7 @@ if [ -z "$ACTION" ]; then
 fi
 
 print_usage() {
-  script_name="$(basename $0)"
+  script_name="$(basename "$0")"
 	echo "./${script_name}.sh <ACTION> usage"
 	echo
 	echo "One of the following actions: "
@@ -95,6 +96,9 @@ case "$ACTION" in
     ;;
   world)
     world_phase "$@"
+    ;;
+  sign|sign_packages)
+    sign_packages_phase "$@"
     ;;
   all)
     patch_phase "$@"
