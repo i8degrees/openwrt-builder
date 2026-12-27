@@ -1,12 +1,15 @@
 
 # output redist dir
-bin/
+bin*
 !bin/.placeholder
 # build artifacts
 build/
 # output redist dir
 dist/
 !dist/.placeholder
+# download artifacts
+dl/
+!dl/.placeholder
 
 # openssl keys
 keys/private-key.pem
@@ -26,4 +29,8 @@ mounts/
 
 # git submodules
 vendor/
+
+# build logs
+build.log
+download.log
 

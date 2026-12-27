@@ -1,7 +1,6 @@
 
 # FROM alpine:3.25 AS build-stage
 FROM docker.io/alpine:3.25
-#FROM openwrt/sdk:x86_64-main
 
 ARG USER_UID=1000
 ARG USER_GID=1000
@@ -124,15 +123,10 @@ RUN \
 # Copy our handy package && deployment scripts
 COPY scripts/adbdump.sh "${SCRIPTS_DIR}/adbdump.sh"
 COPY scripts/build.sh "${SCRIPTS_DIR}/build.sh"
-COPY scripts/gen-package-key.sh "${SCRIPTS_DIR}/gen-package-key.sh"
 COPY scripts/sign-packages.sh "${SCRIPTS_DIR}/sign-packages.sh"
-COPY scripts/sync-packages-index.bash "${SCRIPTS_DIR}/sync-packages-index.bash"
 
 # Copy our complete patchset for use inside the container
 RUN mkdir -p "${PATCHES_DIR}"
-COPY patches/0001-NETGEAR-R7000-and-ASUS-RT-AC68U-firmware-image.patch "${PATCHES_DIR}/0001-NETGEAR-R7000-and-ASUS-RT-AC68U-firmware-image.patch"
-COPY patches/0002-Add-b43-next-firmware-for-NETGEAR-R7000.patch "${PATCHES_DIR}/0002-Add-b43-next-firmware-for-NETGEAR-R7000.patch"
-COPY patches/0004-Revert-Removal-of-patch.patch "${PATCHES_DIR}/0004-Revert-Removal-of-patch.patch"
 COPY patches/0005-b43-next-Fix-missing-ssb.ko-symbols.patch "${PATCHES_DIR}/0005-b43-next-Fix-missing-ssb.ko-symbols.patch"
 COPY patches/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch "${PATCHES_DIR}/0006-Add-b43-next-firmware-for-ASUS-RT-AC68U.patch"
 
@@ -175,19 +169,19 @@ USER ${USER_UID}:${USER_GID}
 # destination inside the container.
 COPY files "${SDK_DIR}/files"
 
+RUN /scripts/build.sh patch
+
 RUN \
   git checkout ${OPENWRT_SNAPSHOT_SHA} \
   && $HOME/Broadcom.git/nvram-fix-kit/apply.sh . \
   && $HOME/Broadcom.git/b43-next-build-kit/apply.sh . \
   && $HOME/Broadcom.git/bcm53xx-performance-kit/apply.sh . \
-  && cat .config | grep -vE 'b43-next' \
-  && cat .config | grep -vE 'usb-storage' \
+  && cat .config | grep -ic 'kmod-b43-next=y' \
+  && cat .config | grep -ic 'kmod-usb-storage=y' \
+  && cat .config | grep -ic 'CONFIG_PACKAGE_kmod-ipt-coova=n' \
+  && cat .config | grep -ic 'CONFIG_PACKAGE_coova-chilli=n' \
   && ./scripts/feeds update -a && ./scripts/feeds install -a \
   && make defconfig
-
-# !! This must be re-enabled once we are confident that we have a
-# !! reliable firmware building container.
-# RUN /scripts/build.sh
 
 # FROM scratch AS export-stage
 # COPY --from=build-stage ${SDK_DIR}/bin/ /

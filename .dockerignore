@@ -2,8 +2,8 @@
 #!bin
 #!dist
 !devices
+!dl
 !files
 !keys
 !patches
 !scripts
-
