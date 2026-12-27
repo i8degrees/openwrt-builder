@@ -58,9 +58,9 @@ patch_phase() {
 # is skipped!
 download_phase() {
   if [ -z "${CPU_CORES}" ]; then
-    make -j"$(($(nproc)+1))" V=s download "${OPENWRT_MAKE_FLAGS}"
+    make -j"$(($(nproc)+1))" V=s download "${OPENWRT_MAKE_FLAGS}" 2>&1 | tee download.log | grep -i -E "^make.*(error|[12345]...Entering dir)"
   else
-    make -j"${CPU_CORES}" V=s download "${OPENWRT_MAKE_FLAGS}"
+    make -j"${CPU_CORES}" V=s download "${OPENWRT_MAKE_FLAGS}" 2>&1 | tee download.log | grep -i -E "^make.*(error|[12345]...Entering dir)"
   fi
 }
 
